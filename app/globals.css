@@ -1,26 +1,99 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --background: #f7f9fc;
+  --foreground: #0f172a;
   --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
 }
 
 body {
   background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  color: #0f172a;
+  font-family: var(--font-geist-sans), Inter, Arial, sans-serif;
+}
+
+button,
+a,
+input {
+  font: inherit;
+}
+
+.card {
+  background: #fff;
+  border: 1px solid #e8ecf2;
+  border-radius: 16px;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, .025);
+}
+
+.topbar {
+  height: 68px;
+}
+
+.nav-item {
+  height: 40px;
+}
+
+.kpi-card {
+  height: 112px;
+}
+
+.middle-card {
+  height: 210px;
+}
+
+.map-card {
+  height: 340px;
+  overflow: visible;
+}
+
+.recharts-cartesian-axis-tick-value {
+  fill: #94a3b8;
+  font-size: 11px;
+}
+
+.recharts-cartesian-grid-horizontal line {
+  stroke: #edf1f6;
+}
+
+@media (min-width: 1280px) {
+  .dashboard-shell {
+    max-width: 1600px;
+  }
+  .kpi-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .middle-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .middle-grid > :nth-child(1) { grid-column: span 6 / span 6; }
+  .middle-grid > :nth-child(2) { grid-column: span 3 / span 3; }
+  .middle-grid > :nth-child(3) { grid-column: span 3 / span 3; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+.sensor-ring {
+  border: 4px solid var(--ring-color);
+  background: color-mix(in srgb, var(--ring-color) 10%, transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--ring-color) 55%, transparent);
+  animation: sensor-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes sensor-pulse {
+  0%, 100% { opacity: .58; transform: translate(-50%, -50%) scale(.82); }
+  50% { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
 }
