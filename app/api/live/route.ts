@@ -45,6 +45,7 @@ export async function GET() {
     {
       updatedAt: response.updatedAt,
       stale: response.stale,
+      demo: node1History.some((pt) => Boolean(pt.demo)),
       latest,
       history: node1History,
       nodes,

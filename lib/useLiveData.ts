@@ -25,6 +25,7 @@ export type LiveSummary = {
 export type LiveDashboardData = {
   updatedAt: string;
   stale: boolean;
+  demo?: boolean;
   latest: {
     createdAt: string;
     aqi: number;

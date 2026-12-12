@@ -16,7 +16,7 @@ import {
   Wind,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactElement } from "react";
 import {
   Area,
   AreaChart,
@@ -66,11 +66,33 @@ const STATUS_PILL_STYLES: Record<AqiStatus, { bg: string; text: string }> = {
 function formatAxisTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  const h = date.getHours();
-  const m = date.getMinutes();
-  const suffix = h >= 12 ? "PM" : "AM";
-  const h12 = h % 12 || 12;
-  return m === 0 ? `${h12}${suffix}` : `${h12}:${String(m).padStart(2, "0")}${suffix}`;
+  const h = String(date.getHours()).padStart(2, "0");
+  const m = String(date.getMinutes()).padStart(2, "0");
+  return `${h}:${m}`;
+}
+
+function ChartBody({
+  isLoading,
+  isEmpty,
+  children,
+}: {
+  isLoading: boolean;
+  isEmpty: boolean;
+  children: ReactElement;
+}) {
+  if (isLoading && isEmpty) {
+    return (
+      <div className="h-full w-full animate-pulse rounded-xl bg-slate-100" />
+    );
+  }
+  if (isEmpty) {
+    return (
+      <div className="flex h-full w-full items-center justify-center rounded-xl border border-dashed border-[#e2e8f0] bg-[#f8fafc] px-4 text-center text-[13px] font-medium text-[#64748b]">
+        No data yet, waiting for sensor
+      </div>
+    );
+  }
+  return <ChartContainer>{children}</ChartContainer>;
 }
 
 function formatTooltipTime(iso: string): string {
@@ -90,8 +112,8 @@ function roundNum(val: number, decimals = 1): number {
 }
 
 export default function AnalyticsPage() {
-  const { data: liveData } = useLiveData();
-  const { data: nodesData } = useNodes();
+  const { data: liveData, isLoading: liveLoading } = useLiveData();
+  const { data: nodesData, isLoading: nodesLoading } = useNodes();
 
   const [rangeHours, setRangeHours] = useState<RangeHours>(24);
   const [selectedMetric, setSelectedMetric] = useState<TrendMetric>("aqi");
@@ -253,10 +275,8 @@ export default function AnalyticsPage() {
       .sort((a, b) => a[0] - b[0])
       .map(([hr, val]) => {
         const avg = Math.round(val.sum / val.count);
-        const suffix = hr >= 12 ? "PM" : "AM";
-        const h12 = hr % 12 || 12;
         return {
-          hour: `${h12}${suffix}`,
+          hour: `${String(hr).padStart(2, "0")}:00`,
           aqi: avg,
           color:
             avg <= 50 ? "#22c55e" : avg <= 100 ? "#facc15" : "#ef4444",
@@ -520,8 +540,11 @@ export default function AnalyticsPage() {
               </div>
             </div>
 
-            <div className="mt-4 h-[270px]">
-              <ChartContainer>
+            <div className="mt-4 h-[300px] w-full">
+              <ChartBody
+                isLoading={liveLoading && !liveData}
+                isEmpty={filteredHistory.length === 0}
+              >
                 <AreaChart
                   data={filteredHistory}
                   margin={{ top: 8, right: 12, left: -15, bottom: 0 }}
@@ -549,7 +572,7 @@ export default function AnalyticsPage() {
                     tickLine={false}
                   />
                   <YAxis
-                    domain={selectedMetric === "aqi" ? [0, "auto"] : ["auto", "auto"]}
+                    domain={selectedMetric === "aqi" ? [0, 150] : ["auto", "auto"]}
                     axisLine={false}
                     tickLine={false}
                   />
@@ -585,7 +608,7 @@ export default function AnalyticsPage() {
                     connectNulls
                   />
                 </AreaChart>
-              </ChartContainer>
+              </ChartBody>
             </div>
           </div>
 
@@ -601,8 +624,11 @@ export default function AnalyticsPage() {
                 Color-coded by status
               </span>
             </div>
-            <div className="mt-4 h-[270px]">
-              <ChartContainer>
+            <div className="mt-4 h-[300px] w-full">
+              <ChartBody
+                isLoading={nodesLoading && !nodesData}
+                isEmpty={nodeChartData.length === 0}
+              >
                 <BarChart
                   data={nodeChartData}
                   margin={{ top: 8, right: 12, left: -15, bottom: 0 }}
@@ -615,7 +641,7 @@ export default function AnalyticsPage() {
                     tick={{ fontSize: 11, fill: "#64748b" }}
                   />
                   <YAxis
-                    domain={[0, "auto"]}
+                    domain={[0, 150]}
                     axisLine={false}
                     tickLine={false}
                   />
@@ -648,7 +674,7 @@ export default function AnalyticsPage() {
                     ))}
                   </Bar>
                 </BarChart>
-              </ChartContainer>
+              </ChartBody>
             </div>
           </div>
         </section>
@@ -667,8 +693,11 @@ export default function AnalyticsPage() {
                 {rangeHours}h readings
               </span>
             </div>
-            <div className="mt-4 h-[250px]">
-              <ChartContainer>
+            <div className="mt-4 h-[280px] w-full">
+              <ChartBody
+                isLoading={liveLoading && !liveData}
+                isEmpty={filteredHistory.length === 0}
+              >
                 <LineChart
                   data={filteredHistory}
                   margin={{ top: 8, right: 12, left: -15, bottom: 0 }}
@@ -712,7 +741,7 @@ export default function AnalyticsPage() {
                     connectNulls
                   />
                 </LineChart>
-              </ChartContainer>
+              </ChartBody>
             </div>
           </div>
 
@@ -728,8 +757,11 @@ export default function AnalyticsPage() {
                 Dual-axis trend
               </span>
             </div>
-            <div className="mt-4 h-[250px]">
-              <ChartContainer>
+            <div className="mt-4 h-[280px] w-full">
+              <ChartBody
+                isLoading={liveLoading && !liveData}
+                isEmpty={filteredHistory.length === 0}
+              >
                 <LineChart
                   data={filteredHistory}
                   margin={{ top: 8, right: 0, left: -15, bottom: 0 }}
@@ -787,7 +819,7 @@ export default function AnalyticsPage() {
                     connectNulls
                   />
                 </LineChart>
-              </ChartContainer>
+              </ChartBody>
             </div>
           </div>
         </section>
@@ -888,8 +920,11 @@ export default function AnalyticsPage() {
                 Hourly Average AQI Profile
               </h2>
             </div>
-            <div className="mt-3 h-[215px]">
-              <ChartContainer>
+            <div className="mt-3 h-[230px] w-full">
+              <ChartBody
+                isLoading={liveLoading && !liveData}
+                isEmpty={hourlyProfile.length === 0}
+              >
                 <BarChart
                   data={hourlyProfile}
                   margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
@@ -901,7 +936,7 @@ export default function AnalyticsPage() {
                     tickLine={false}
                     tick={{ fontSize: 10, fill: "#64748b" }}
                   />
-                  <YAxis axisLine={false} tickLine={false} />
+                  <YAxis domain={[0, 150]} axisLine={false} tickLine={false} />
                   <Tooltip
                     cursor={{ fill: "#f8fafc" }}
                     contentStyle={{
@@ -916,7 +951,7 @@ export default function AnalyticsPage() {
                     ))}
                   </Bar>
                 </BarChart>
-              </ChartContainer>
+              </ChartBody>
             </div>
           </div>
 
@@ -924,8 +959,11 @@ export default function AnalyticsPage() {
             <h2 className="text-sm font-bold text-[#0f172a]">
               PM2.5 vs PM10 by Node
             </h2>
-            <div className="mt-3 h-[215px]">
-              <ChartContainer>
+            <div className="mt-3 h-[230px] w-full">
+              <ChartBody
+                isLoading={nodesLoading && !nodesData}
+                isEmpty={nodeChartData.length === 0}
+              >
                 <BarChart
                   data={nodeChartData}
                   margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
@@ -965,7 +1003,7 @@ export default function AnalyticsPage() {
                     isAnimationActive={false}
                   />
                 </BarChart>
-              </ChartContainer>
+              </ChartBody>
             </div>
           </div>
         </section>

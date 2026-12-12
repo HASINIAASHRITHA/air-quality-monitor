@@ -15,18 +15,25 @@ export function ChartContainer({ children }: { children: ReactElement }) {
 
     const measure = () => {
       const rect = el.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        setSize({
-          width: Math.floor(rect.width),
-          height: Math.floor(rect.height),
-        });
+      const width = Math.floor(el.clientWidth || rect.width);
+      const height = Math.floor(el.clientHeight || rect.height);
+      if (width > 0 && height > 0) {
+        setSize((prev) =>
+          prev && prev.width === width && prev.height === height
+            ? prev
+            : { width, height }
+        );
       }
     };
 
     measure();
+    const rafId = requestAnimationFrame(measure);
     const observer = new ResizeObserver(measure);
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
   }, []);
 
   return (

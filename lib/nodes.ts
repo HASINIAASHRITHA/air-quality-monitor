@@ -304,6 +304,7 @@ export type NodeHistoryPoint = {
   humidity: number | null;
   co2: number | null;
   campusAvgAqi?: number;
+  demo?: boolean;
   status: AqiStatus;
 };
 
@@ -345,6 +346,7 @@ export type NodesApiResponse = {
 export type NodeDetailApiResponse = {
   updatedAt: string;
   stale: boolean;
+  demo?: boolean;
   node: LiveNodeReading;
   campusAvgAqi: number;
   history: NodeHistoryPoint[];

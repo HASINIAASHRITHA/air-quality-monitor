@@ -33,7 +33,7 @@ type ThingSpeakHistoryResponse = {
 type RawChannelPayload = {
   channel?: ThingSpeakChannelMeta;
   lastFeed: ThingSpeakFeed | null;
-  feeds24h: ThingSpeakFeed[];
+  feeds: ThingSpeakFeed[];
 };
 
 const STALE_THRESHOLD_MS = 5 * 60 * 1000;
@@ -42,6 +42,7 @@ const ONE_HOUR_MS = 60 * 60 * 1000;
 
 const lastGoodChannelData = new Map<string, RawChannelPayload>();
 let lastGoodNodesResponse: NodesApiResponse | null = null;
+const lastGoodHistories = new Map<number, NodeHistoryPoint[]>();
 const lastGoodNodeDetail = new Map<number, NodeDetailApiResponse>();
 
 function checkPublicFileExists(relativePath: string): boolean {
@@ -120,16 +121,24 @@ function parseFeedWithMap(
   const co2 = fieldMap.co2 ? parseThingSpeakNumber(feed[fieldMap.co2]) : null;
   const rawAqi = fieldMap.aqi ? parseThingSpeakNumber(feed[fieldMap.aqi]) : null;
 
+  const allValuesNull =
+    pm25 === null &&
+    pm10 === null &&
+    temperature === null &&
+    humidity === null &&
+    co2 === null &&
+    rawAqi === null;
+
+  if (allValuesNull) {
+    return null;
+  }
+
   const aqi =
     rawAqi !== null
       ? Math.round(rawAqi)
       : pm25 !== null
         ? getAqiFromPm25(pm25)
-        : null;
-
-  if (aqi === null) {
-    return null;
-  }
+        : 0;
 
   return {
     createdAt: feed.created_at,
@@ -139,6 +148,7 @@ function parseFeedWithMap(
     temperature: temperature !== null ? Math.round(temperature * 10) / 10 : null,
     humidity: humidity !== null ? Math.round(humidity * 10) / 10 : null,
     co2: co2 !== null ? Math.round(co2) : null,
+    demo: false,
     status: getAqiStatus(aqi),
   };
 }
@@ -182,12 +192,12 @@ async function fetchRawChannel(
     throw new Error("Invalid ThingSpeak response");
   }
 
-  const cutoff = Date.now() - TWENTY_FOUR_HOURS_MS;
-  const feeds24h = historyJson.feeds.filter((feed) => {
-    if (!feed.created_at) return false;
-    const ts = Date.parse(feed.created_at);
-    return !Number.isNaN(ts) && ts >= cutoff;
-  });
+  const feeds = historyJson.feeds
+    .filter((feed) => {
+      if (!feed.created_at) return false;
+      return !Number.isNaN(Date.parse(feed.created_at));
+    })
+    .sort((a, b) => Date.parse(a.created_at!) - Date.parse(b.created_at!));
 
   const lastFeed =
     typeof lastJson === "object" && lastJson !== null ? lastJson : null;
@@ -195,7 +205,7 @@ async function fetchRawChannel(
   const payload: RawChannelPayload = {
     channel: historyJson.channel,
     lastFeed,
-    feeds24h,
+    feeds,
   };
   lastGoodChannelData.set(cacheKey, payload);
   return payload;
@@ -302,6 +312,7 @@ function buildDemoHistoryForNode(
       temperature,
       humidity,
       co2,
+      demo: true,
       status: getAqiStatus(aqi),
     });
   }
@@ -355,15 +366,26 @@ function buildReadingFromRaw(
   const fieldMap = buildAutoFieldMap(raw.channel, explicitFieldMap);
   const photoAvailable = checkPublicFileExists(config.photo);
 
-  const history: NodeHistoryPoint[] = [];
-  for (const feed of raw.feeds24h) {
+  const parsedAll: NodeHistoryPoint[] = [];
+  for (const feed of raw.feeds) {
     const parsed = parseFeedWithMap(feed, fieldMap);
     if (!parsed) continue;
-    history.push({
+    parsedAll.push({
       ...parsed,
       time: formatTimeLabel(parsed.createdAt),
     });
   }
+
+  parsedAll.sort(
+    (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)
+  );
+
+  const now = Date.now();
+  const cutoff24h = now - TWENTY_FOUR_HOURS_MS;
+  const recent24h = parsedAll.filter(
+    (pt) => Date.parse(pt.createdAt) >= cutoff24h
+  );
+  let history = recent24h.length > 0 ? recent24h : parsedAll.slice(-100);
 
   let latest = raw.lastFeed ? parseFeedWithMap(raw.lastFeed, fieldMap) : null;
   if (!latest && history.length > 0) {
@@ -372,7 +394,15 @@ function buildReadingFromRaw(
 
   if (!latest) return null;
 
-  const now = Date.now();
+  if (history.length === 0) {
+    history = [
+      {
+        ...latest,
+        time: formatTimeLabel(latest.createdAt),
+      },
+    ];
+  }
+
   const latestTs = Date.parse(latest.createdAt);
   const isStale =
     forceStale || Number.isNaN(latestTs) || now - latestTs > STALE_THRESHOLD_MS;
@@ -622,10 +652,14 @@ export async function getAllNodesLive(
       if (parsed) {
         nodes.push(parsed.reading);
         histories.set(config.id, parsed.history);
+        lastGoodHistories.set(config.id, parsed.history);
       } else {
         const offline = buildDemoNodeReading(config, { forceOffline: true });
+        const fallbackHistory =
+          lastGoodHistories.get(config.id) ??
+          buildDemoHistoryForNode(config, offline);
         nodes.push(offline);
-        histories.set(config.id, []);
+        histories.set(config.id, fallbackHistory);
       }
     } catch {
       const cachedRaw = lastGoodChannelData.get(cacheKey);
@@ -636,13 +670,18 @@ export async function getAllNodesLive(
       if (parsedCached) {
         nodes.push(parsedCached.reading);
         histories.set(config.id, parsedCached.history);
+        lastGoodHistories.set(config.id, parsedCached.history);
       } else {
         const prevNode = lastGoodNodesResponse?.nodes.find(
           (n) => n.id === config.id
         );
         if (prevNode) {
-          nodes.push({ ...prevNode, status: "Offline", stale: true });
-          histories.set(config.id, []);
+          const offlineNode = { ...prevNode, status: "Offline" as const, stale: true };
+          const fallbackHistory =
+            lastGoodHistories.get(config.id) ??
+            buildDemoHistoryForNode(config, offlineNode);
+          nodes.push(offlineNode);
+          histories.set(config.id, fallbackHistory);
         } else {
           const offline = buildDemoNodeReading(config, { forceOffline: true });
           nodes.push(offline);
@@ -735,6 +774,7 @@ export async function getNodeDetailLive(
     const detail: NodeDetailApiResponse = {
       updatedAt: node.updatedAt,
       stale: node.stale,
+      demo: enriched.some((pt) => pt.demo),
       node,
       campusAvgAqi,
       history: enriched,
@@ -762,6 +802,7 @@ export async function getNodeDetailLive(
     return {
       updatedAt: offline.updatedAt,
       stale: true,
+      demo: true,
       node: offline,
       campusAvgAqi: offline.aqi ?? 0,
       history,
